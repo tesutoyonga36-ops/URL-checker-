@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>URL安全性チェッカー（HTML単体版）</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #57606a;
+      --primary: #0969da;
+      --primary-hover: #0757ba;
+      --warn-bg: #ffebe9;
+      --warn-border: #ff8182;
+      --safe-bg: #dafbe1;
+      --safe-border: #4ac26b;
+      --info-bg: #ddf4ff;
+      --info-border: #54aeff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 32px 16px;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.4rem;
+    }
+
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    input[type="url"],
+    input[type="password"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #afb8c1;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .row input {
+      flex: 1;
+    }
+
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .api-box {
+      margin-top: 16px;
+      padding: 12px 14px;
+      background: var(--bg);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .result {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 8px;
+      display: none;
+    }
+
+    .result.warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+    }
+
+    .result.safe {
+      background: var(--safe-bg);
+      border: 1px solid var(--safe-border);
+    }
+
+    .result.info {
+      background: var(--info-bg);
+      border: 1px solid var(--info-border);
+    }
+
+    .external-links {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .external-links h2 {
+      font-size: 1rem;
+      margin: 0 0 10px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .link-btn {
+      display: inline-block;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .link-btn:hover {
+      background: var(--bg);
+    }
+
+    .note {
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    ul {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>URL安全性チェッカー</h1>
+      <p>怪しいURLをブラウザで直接開く前に、スキャン結果や外部調査ページを確認できます。</p>
+
+      <form id="checkForm">
+        <label for="urlInput">調べたいURL</label>
+        <input
+          type="url"
+          id="urlInput"
+          placeholder="https://example.com"
+          required
+        />
+        <div class="row">
+          <button type="submit" id="checkBtn">APIで調べる</button>
+          <button type="button" id="prepareBtn">外部調査リンクを更新</button>
+        </div>
+      </form>
+
+      <div class="api-box">
+        <label for="apiKeyInput">VirusTotal APIキー（任意・ブラウザのローカル保存）</label>
+        <input
+          type="password"
+          id="apiKeyInput"
+          placeholder="APIキーを入力（未入力でも外部調査リンクは使えます）"
+        />
+        <div class="note">
+          ※HTML単体版のため、APIキーはあなたのブラウザ内（localStorage）にのみ保存されます。共有PCでは入力しないでください。
+        </div>
+      </div>
+
+      <div id="resultBox" class="result"></div>
+
+      <div class="external-links">
+        <h2>外部サービスで開く（API不要・CORS回避用）</h2>
+        <div class="btn-group">
+          <a id="vtLink" class="link-btn" href="https://www.virustotal.com/" target="_blank" rel="noopener noreferrer">VirusTotalで開く</a>
+          <a id="urlscanLink" class="link-btn" href="https://urlscan.io/" target="_blank" rel="noopener noreferrer">urlscan.ioで開く</a>
+          <a id="securlLink" class="link-btn" href="https://securl.nu/" target="_blank" rel="noopener noreferrer">SecURLで開く</a>
+        </div>
+      </div>
+
+      <p class="note">
+        ※新規作成されたIPロガーや未検知の脅威は「検出なし」と表示されることがあります。機密情報・個人情報を含むURLは入力しないでください。
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('checkForm');
+    const urlInput = document.getElementById('urlInput');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const checkBtn = document.getElementById('checkBtn');
+    const prepareBtn = document.getElementById('prepareBtn');
+    const resultBox = document.getElementById('resultBox');
+    const vtLink = document.getElementById('vtLink');
+    const urlscanLink = document.getElementById('urlscanLink');
+    const securlLink = document.getElementById('securlLink');
+
+    const STORAGE_KEY = 'vt_api_key_html_checker';
+    const savedKey = localStorage.getItem(STORAGE_KEY);
+    if (savedKey) {
+      apiKeyInput.value = savedKey;
+    }
+
+    apiKeyInput.addEventListener('change', () => {
+      const val = apiKeyInput.value.trim();
+      if (val) {
+        localStorage.setItem(STORAGE_KEY, val);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    });
+
+    function toBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      }[m]));
+    }
+
+    function updateExternalLinks(normalizedUrl) {
+      const urlId = toBase64Url(normalizedUrl);
+      vtLink.href = `https://www.virustotal.com/gui/url/${urlId}`;
+      urlscanLink.href = `https://urlscan.io/search/#q=${encodeURIComponent('page.url:"' + normalizedUrl + '"')}`;
+      securlLink.href = `https://securl.nu/?url=${encodeURIComponent(normalizedUrl)}`;
+    }
+
+    function showMessage(type, html) {
+      resultBox.style.display = 'block';
+      resultBox.className = `result ${type}`;
+      resultBox.innerHTML = html;
+    }
+
+    function parseAndValidateUrl(raw) {
+      const parsed = new URL(raw.trim());
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new Error('http または https のURLのみ対応しています。');
+      }
+      return parsed.toString();
+    }
+
+    prepareBtn.addEventListener('click', () => {
+      try {
+        const normalizedUrl = parseAndValidateUrl(urlInput.value);
+        updateExternalLinks(normalizedUrl);
+        showMessage(
+          'info',
+          `<strong>外部調査リンクを更新しました</strong><p>対象URL: ${escapeHtml(normalizedUrl)}</p><p>下のボタンからVirusTotal、urlscan.io、SecURLで直接確認できます。</p>`
+        );
+      } catch (err) {
+        showMessage('warn', `<strong>入力エラー:</strong> ${escapeHtml(err.message || '正しいURLを入力してください。')}`);
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      let normalizedUrl;
+      try {
+        normalizedUrl = parseAndValidateUrl(urlInput.value);
+      } catch (err) {
+        showMessage('warn', `<strong>入力エラー:</strong> ${escapeHtml(err.message || '正しいURLを入力してください。')}`);
+        return;
+      }
+
+      updateExternalLinks(normalizedUrl);
+      const apiKey = apiKeyInput.value.trim();
+
+      if (!apiKey) {
+        showMessage(
+          'info',
+          `<strong>APIキーが未入力です</strong><p>VirusTotal APIキーを入力すると画面内で集計を表示できます。APIキーなしでも下の「外部サービスで開く」ボタンから確認可能です。</p>`
+        );
+        return;
+      }
+
+      checkBtn.disabled = true;
+      showMessage('info', '<strong>調査中...</strong><p>VirusTotal APIへ問い合わせています。</p>');
+
+      try {
+        const urlId = toBase64Url(normalizedUrl);
+        const headers = { 'x-apikey': apiKey };
+
+        let res = await fetch(`https://www.virustotal.com/api/v3/urls/${urlId}`, { headers });
+
+        if (res.status === 404) {
+          const scanRes = await fetch('https://www.virustotal.com/api/v3/urls', {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: `url=${encodeURIComponent(normalizedUrl)}`,
+          });
+
+          if (!scanRes.ok) {
+            throw new Error(`新規スキャンの送信に失敗しました（HTTP ${scanRes.status}）`);
+          }
+
+          await new Promise((r) => setTimeout(r, 2500));
+          res = await fetch(`https://www.virustotal.com/api/v3/urls/${urlId}`, { headers });
+        }
+
+        if (!res.ok) {
+          throw new Error(`API応答エラー（HTTP ${res.status}）。APIキーや利用制限を確認してください。`);
+        }
+
+        const json = await res.json();
+        const stats = json.data?.attributes?.last_analysis_stats || {};
+        const malicious = stats.malicious ?? 0;
+        const suspicious = stats.suspicious ?? 0;
+        const harmless = stats.harmless ?? 0;
+        const undetected = stats.undetected ?? 0;
+        const isRisky = malicious > 0 || suspicious > 0;
+
+        showMessage(
+          isRisky ? 'warn' : 'safe',
+          `
+            <strong>${isRisky ? '⚠️ 注意：不審または悪意ありと判定された項目があります' : '✅ 現時点では悪意あり・不審の検出はありません'}</strong>
+            <p>対象URL: ${escapeHtml(normalizedUrl)}</p>
+            <ul>
+              <li>悪意あり (malicious): <strong>${malicious}</strong></li>
+              <li>不審 (suspicious): <strong>${suspicious}</strong></li>
+              <li>安全 (harmless): <strong>${harmless}</strong></li>
+              <li>未検知 (undetected): <strong>${undetected}</strong></li>
+            </ul>
+            <a href="https://www.virustotal.com/gui/url/${urlId}" target="_blank" rel="noopener noreferrer">VirusTotalで詳細レポートを見る</a>
+          `
+        );
+      } catch (err) {
+        showMessage(
+          'warn',
+          `<strong>直接API通信に失敗しました</strong><p>${escapeHtml(err.message)}</p><p>ブラウザのCORS制限やネットワーク設定が原因のことがあります。下の「外部サービスで開く」ボタンから確認してください。</p>`
+        );
+      } finally {
+        checkBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
